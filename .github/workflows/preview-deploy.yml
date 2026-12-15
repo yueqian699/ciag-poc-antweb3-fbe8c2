@@ -1,0 +1,49 @@
+# PoC mirror of ant-design-web3 "Preview Deploy" (workflow_run trigger).
+# Reproduces the flagged pattern verbatim in structure:
+#   artifact "pr" -> step output id=$(<pr-id.txt) -> ${{ steps.pr.outputs.id }}
+# interpolated directly into a `run` block (template injection).
+# The surge upload and comment steps are replaced with harmless echoes
+# (no secrets, no third-party deploy actions).
+name: Preview Deploy
+
+on:
+  workflow_run:
+    workflows: ["Preview Build"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-site:
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: write
+    name: deploy preview
+    runs-on: ubuntu-latest
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    steps:
+      # Download the artifact uploaded by the PR-triggered build run
+      - name: download pr artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pr
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Save PR id to output -- attacker-influenced file content lands
+      # in a step output (this is the zizmor-flagged source)
+      - name: save PR id
+        id: pr
+        run: echo "id=$(<pr-id.txt)" >> $GITHUB_OUTPUT
+
+      # FLAGGED SINK: the output is interpolated directly into this run block
+      - name: upload surge service
+        id: deploy
+        run: |
+          export DEPLOY_DOMAIN=https://preview-${{ steps.pr.outputs.id }}-ant-design-web3.surge.sh
+          echo "would deploy preview domain: $DEPLOY_DOMAIN"

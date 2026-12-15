@@ -1,0 +1,32 @@
+# PoC mirror of ant-design-web3 "Preview Build" (pull_request trigger).
+# In the upstream repo this workflow uploads a `pr` artifact (pr-id.txt).
+# Here the artifact content comes from a PR-modifiable file (poc-pr-id.txt)
+# so that an unprivileged PR author controls the artifact provenance,
+# which is the attacker-controllable source assumed by the alert.
+name: Preview Build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build preview artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      # Copy the PR-controlled file into pr-id.txt (artifact payload),
+      # mirroring the upstream artifact named "pr".
+      - name: Save PR id
+        run: cp ./poc-pr-id.txt ./pr-id.txt
+
+      - name: Upload PR id artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr
+          path: ./pr-id.txt
